@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 240" role="img" aria-label="Условное изображение автомобиля">
+  <defs>
+    <linearGradient id="body" x1="0" x2="0.15" y1="0" y2="1">
+      <stop stop-color="#f0f3f1"/><stop offset=".25" stop-color="#b9c3c4"/><stop offset=".52" stop-color="#77878b"/><stop offset=".72" stop-color="#a8b4b5"/><stop offset="1" stop-color="#59666a"/>
+    </linearGradient>
+    <linearGradient id="glass" x2="1" y2="1"><stop stop-color="#647579"/><stop offset="1" stop-color="#202c31"/></linearGradient>
+    <radialGradient id="rim"><stop stop-color="#d8e0df"/><stop offset=".25" stop-color="#586467"/><stop offset=".7" stop-color="#aab5b5"/><stop offset="1" stop-color="#41494b"/></radialGradient>
+    <radialGradient id="shadow"><stop stop-color="#080b0c" stop-opacity=".85"/><stop offset="1" stop-color="#080b0c" stop-opacity="0"/></radialGradient>
+    <g id="wheel">
+      <circle r="33" fill="#171c1e" stroke="#424c4e" stroke-width="3"/>
+      <circle r="23" fill="url(#rim)" stroke="#d4dcdc" stroke-width="1.5"/>
+      <g fill="#394548">
+        <path d="M-3 -5 -8 -20 1 -21 3 -6Z"/><path d="M-3 -5 -8 -20 1 -21 3 -6Z" transform="rotate(72)"/>
+        <path d="M-3 -5 -8 -20 1 -21 3 -6Z" transform="rotate(144)"/><path d="M-3 -5 -8 -20 1 -21 3 -6Z" transform="rotate(216)"/>
+        <path d="M-3 -5 -8 -20 1 -21 3 -6Z" transform="rotate(288)"/>
+      </g>
+      <circle r="6" fill="#bfc9c8" stroke="#485255" stroke-width="2"/>
+    </g>
+  </defs>
+  <ellipse cx="339" cy="199" rx="310" ry="25" fill="url(#shadow)"/>
+  <path d="M47 151 Q53 137 77 130 L147 116 211 72 Q229 57 267 54 L361 54 Q395 55 416 69 L481 112 564 118 Q605 122 622 139 L632 165 624 180 578 184 Q570 145 536 144 Q501 144 492 184 L192 184 Q184 145 148 145 Q114 145 104 184 L61 178 Q46 171 47 151Z" fill="url(#body)" stroke="#59676a" stroke-width="2"/>
+  <path d="M168 113 223 73 Q236 64 269 63 L354 63 Q382 63 401 77 L451 111Z" fill="url(#glass)" stroke="#c1cccb" stroke-width="2"/>
+  <path d="M271 64 266 112 M359 64 381 112" fill="none" stroke="#283438" stroke-width="7"/>
+  <path d="M164 121 Q310 128 482 119 L556 124" fill="none" stroke="#e1e9e7" stroke-width="2" opacity=".8"/>
+  <path d="M267 117 261 172 383 172 392 117 M469 119 460 169 390 172" fill="none" stroke="#536165" stroke-width="1.7"/>
+  <path d="M282 132h20 M407 130h20" stroke="#48565a" stroke-width="4" stroke-linecap="round"/>
+  <path d="M49 148 94 137 83 152 51 157Z" fill="#d9f1f0" stroke="#829a9d"/>
+  <path d="M592 131 619 140 625 151 596 146Z" fill="#ae4d49"/>
+  <path d="M55 164h38 M201 177h282" stroke="#475558" stroke-width="3" stroke-linecap="round"/>
+  <use href="#wheel" x="148" y="177"/><use href="#wheel" x="537" y="177"/>
+</svg>
