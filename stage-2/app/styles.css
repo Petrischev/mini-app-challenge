@@ -50,6 +50,10 @@ input, select { width: 100%; color: var(--text); background: var(--bg); border: 
 .history-row button { justify-self: start; }
 .history-row button[aria-pressed="true"] { color: #17200c; background: var(--green); }
 .history-row.completed { border-color: #667d3d; }
+.history-row.has-error { border-color: var(--red); }
+.history-row input[aria-invalid="true"] { border-color: var(--red); }
+.history-error { color: var(--red); flex-basis: 100%; }
+.history-actions { position: sticky; bottom: 0; z-index: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .history-row input:disabled { opacity: .45; }
 .history-alternatives { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
 .history-alternatives summary { cursor: pointer; }

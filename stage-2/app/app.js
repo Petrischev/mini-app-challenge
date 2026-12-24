@@ -4,9 +4,9 @@ const HALF_DAY = 12 * 60 * 60 * 1000;
 const root = document.getElementById("app");
 const home = document.getElementById("home-button");
 const slides = [
-  ["Обслуживание автомобиля под рукой", "Соберите сведения о машине и ближайших работах в одном месте."],
+  ["Не пропускай обслуживание авто", "Следи за пробегом и заранее узнавай, какие работы приближаются."],
   ["Укажите автомобиль и пробег", "Добавьте сведения о прошлых заменах. Если не помните, выберите «Не знаю»."],
-  ["Следите за ближайшими работами", "Обновляйте пробег раз в неделю и смотрите, сколько осталось до обслуживания."]
+  ["Добавь автомобиль", "Укажи машину и пробег, чтобы увидеть ближайшие работы."]
 ];
 let saved = null;
 try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch (_) {}
@@ -81,13 +81,13 @@ function renderHistory() {
         '<label><input type="radio" name="date-mode-' + item.id + '" value="unknown" ' +
         (dateUnknown ? "checked" : "") + (disabled ? " disabled" : "") + '> Не знаю</label></div></div>' +
         '<button type="button" class="secondary" data-unknown="' + item.id + '" aria-pressed="' + (mode === "unknown") + '">' +
-        (mode === "unknown" ? "Заполнить запись" : "Не известно") + '</button>' +
+        'Не известно</button>' +
         '<details class="history-alternatives"><summary>Другие варианты</summary><label>Статус обслуживания<select data-mode="' + item.id + '">' +
         [["exact", "Указать пробег"], ["recent", "Менялось менее 10 тыс. км назад"], ["never", "Не менялось"]]
           .map(([value, name]) => '<option value="' + value + '" ' + (mode === value ? "selected" : "") + '>' + name + '</option>').join("") +
         '</select></label></details></fieldset>';
-    }).join("") + '<div class="actions"><button class="primary" type="submit">Показать сводку</button>' +
-    button("Назад", "history-back") + '</div></form></section>';
+    }).join("") + '<div class="history-actions"><span class="history-error small" id="history-errors" role="alert" hidden></span><div class="actions"><button class="primary" type="submit">Показать сводку</button>' +
+    button("Назад", "history-back") + '</div></div></form></section>';
 }
 function makeDemo() {
   const history = {};
@@ -297,9 +297,33 @@ function setHistoryMode(row, mode) {
   const button = row.querySelector("[data-unknown]");
   row.querySelector("[data-mode]").value = mode === "unknown" ? "exact" : mode;
   button.setAttribute("aria-pressed", String(mode === "unknown"));
-  button.textContent = mode === "unknown" ? "Заполнить запись" : "Не известно";
+  button.textContent = "Не известно";
   row.classList.toggle("completed", mode === "unknown");
+  updateHistoryErrors();
 }
+function updateHistoryErrors() {
+  const form = document.getElementById("history-form");
+  const message = document.getElementById("history-errors");
+  if (!form || !message || !form.dataset.attempted) return;
+  const names = [];
+  form.querySelectorAll("[data-row]").forEach(row => {
+    const invalid = [...row.querySelectorAll("input[required]")].filter(input => !input.validity.valid);
+    row.classList.toggle("has-error", invalid.length > 0);
+    row.querySelectorAll("input").forEach(input => {
+      if (invalid.includes(input)) input.setAttribute("aria-invalid", "true");
+      else input.removeAttribute("aria-invalid");
+    });
+    if (invalid.length) names.push(row.querySelector("legend").textContent);
+  });
+  message.hidden = names.length === 0;
+  message.textContent = names.length ? "Проверьте поля: " + names.join(", ") + "." : "";
+}
+document.addEventListener("invalid", e => {
+  if (e.target.form?.id !== "history-form") return;
+  e.target.form.dataset.attempted = "true";
+  updateHistoryErrors();
+}, true);
+document.addEventListener("input", updateHistoryErrors);
 document.addEventListener("change", e => {
   const row = e.target.closest("[data-row]");
   if (!row) return;
