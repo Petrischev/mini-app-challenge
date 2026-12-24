@@ -1,0 +1,9 @@
+U-2-Net-p model by Xuebin Qin and contributors
+https://github.com/xuebinqin/U-2-Net
+ONNX distribution https://huggingface.co/edgetools/u2netp
+Licensed under Apache License 2.0. See U-2-Net-LICENSE.txt.
+
+ONNX Runtime Web 1.31.1
+Copyright Microsoft Corporation. Licensed under MIT.
+https://github.com/microsoft/onnxruntime
+See ONNX-Runtime-LICENSE.txt.

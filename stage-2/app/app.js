@@ -176,7 +176,10 @@ function renderDashboard() {
     (missingDates.length ? '<div class="notice warn">Уточните даты обслуживания для работ по времени. ' +
       button("Уточнить историю", "edit-history", "quiet") +
       '<p class="small">Если историю восстановить нельзя, проверьте необходимость обслуживания или замены.</p></div>' : '') +
-    '<section class="hero"><img class="car-art" src="car.svg" alt="Условное изображение автомобиля">' +
+    '<section class="hero"><div class="hero-image"><img class="car-art" src="' +
+    (/^data:image\/(webp|png);base64,/.test(saved.photo || "") ? esc(saved.photo) : "car.svg") +
+    '" alt="' + (saved.photo ? "Фото автомобиля" : "Условное изображение автомобиля") + '">' +
+    button(saved.photo ? "Изменить фото" : "Добавить фото авто", "photo", "photo-button") + '</div>' +
     '<div class="hero-info"><div><div class="eyebrow">Мой автомобиль</div><h1>' + esc(v.brand + " " + v.model) +
     '</h1><p class="muted">' + esc(v.year) + '</p></div><div><div class="muted small">Текущий пробег</div><div class="mileage">' +
     km(v.mileage) + ' км</div></div></div></section>' +
@@ -236,6 +239,67 @@ function openDetails() {
     '</p><p class="muted">Двигатель: ' + esc(v.engine) + '<br>Коробка: ' + esc(v.gearbox) + '<br>Рынок: ' + esc(v.market) + (v.chassis ? '<br>Код кузова: ' + esc(v.chassis) : '') +
     '</p>' + button("Закрыть", "close") + '</div>');
 }
+function storePhoto(photo) {
+  const previous = saved.photo;
+  if (photo) saved.photo = photo;
+  else delete saved.photo;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+  } catch (_) {
+    if (previous) saved.photo = previous;
+    else delete saved.photo;
+    return false;
+  }
+  closeDialog(); render(); return true;
+}
+function openPhoto() {
+  showDialog('<div class="stack"><h2>Фото автомобиля</h2>' +
+    '<p class="muted small">Фон удаляется на устройстве. При первом запуске загрузятся файлы обработки. Фото остаётся в этом браузере.</p>' +
+    '<label>Выбрать фото<input id="photo-file" type="file" accept="image/*"></label>' +
+    '<img id="photo-preview" class="photo-preview" alt="Предпросмотр фото" hidden>' +
+    '<p id="photo-status" role="status" class="muted small"></p>' +
+    '<div class="actions"><button type="button" class="primary" id="photo-process" disabled>Убрать фон</button>' +
+    '<button type="button" class="secondary" id="photo-original" disabled>Оставить фон</button>' +
+    '<button type="button" class="primary" id="photo-save" disabled>Сохранить фото</button>' +
+    (saved.photo ? '<button type="button" class="quiet" id="photo-remove">Убрать фото</button>' : '') +
+    button("Отмена", "close") + '</div></div>');
+  const current = dialog;
+  const file = current.querySelector("#photo-file");
+  const preview = current.querySelector("#photo-preview");
+  const status = current.querySelector("#photo-status");
+  const process = current.querySelector("#photo-process");
+  const original = current.querySelector("#photo-original");
+  const save = current.querySelector("#photo-save");
+  let result = null;
+  file.addEventListener("change", () => {
+    result = null; preview.hidden = true; save.disabled = true;
+    process.disabled = original.disabled = !file.files.length;
+    status.textContent = "";
+    if (file.files.length) prepare(true);
+  });
+  async function prepare(remove) {
+    if (!file.files[0]) return;
+    file.disabled = process.disabled = original.disabled = save.disabled = true;
+    status.textContent = remove ? "Удаляем фон. Это может занять некоторое время…" : "Подготавливаем фото…";
+    try {
+      const { preparePhoto } = await import("./photo-engine.js?v=8");
+      result = await preparePhoto(file.files[0], remove);
+      if (!current.isConnected) return;
+      preview.src = result; preview.hidden = false; save.disabled = false;
+      status.textContent = "Проверьте результат перед сохранением.";
+    } catch (error) {
+      if (current.isConnected) status.textContent = error.message || "Не удалось обработать фото.";
+    } finally {
+      file.disabled = process.disabled = original.disabled = false;
+    }
+  }
+  process.addEventListener("click", () => prepare(true));
+  original.addEventListener("click", () => prepare(false));
+  save.addEventListener("click", () => {
+    if (result && !storePhoto(result)) status.textContent = "Не хватило места в браузере. Попробуйте другое фото.";
+  });
+  current.querySelector("#photo-remove")?.addEventListener("click", () => storePhoto(null));
+}
 root.addEventListener("click", handleAction);
 document.addEventListener("click", e => {
   if ((dialog && dialog.contains(e.target)) || e.target.closest(".toast")) handleAction(e);
@@ -271,6 +335,7 @@ function handleAction(e) {
     Notification.requestPermission().then(() => { if (screen === "dashboard") renderDashboard(); }).catch(() => {});
   }
   if (action === "details") openDetails();
+  if (action === "photo") openPhoto();
   if (action === "close") closeDialog();
   if (action === "edit-history") {
     draft = JSON.parse(JSON.stringify(saved)); editing = true; screen = "history"; render();
@@ -348,10 +413,12 @@ document.addEventListener("submit", e => {
       } : { type };
       if (type === "exact" && data["date-" + item.id]) draft.history[item.id].date = data["date-" + item.id];
     });
+    const previousPhoto = editing ? saved.photo : null;
     saved = {
       vehicle: draft.vehicle, history: draft.history, demo: editing ? !!saved.demo : false,
       intervals: editing ? (saved.intervals || {}) : {}, updatedAt: editing ? saved.updatedAt : Date.now(), lastPrompt: 0
     };
+    if (previousPhoto) saved.photo = previousPhoto;
     persist(); screen = "dashboard"; render();
   }
   if (form.id === "mileage-form") {
