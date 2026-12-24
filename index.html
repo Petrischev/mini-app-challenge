@@ -3,10 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="refresh" content="0; url=./stage-2/app/">
+  <base href="./stage-2/app/">
   <title>Обслуживание авто</title>
+  <link rel="stylesheet" href="styles.css?v=7">
+  <script defer src="data.js?v=7"></script>
+  <script defer src="app.js?v=7"></script>
 </head>
 <body>
-  <p><a href="./stage-2/app/">Открыть приложение «Обслуживание авто»</a></p>
+  <header class="topbar">
+    <div class="brand"><span class="brand-icon" aria-hidden="true">◈</span> Обслуживание авто</div>
+    <button id="home-button" class="quiet" hidden>Главная</button>
+  </header>
+  <main id="app" class="shell" aria-live="polite"></main>
+  <footer class="footer">Черновой каркас · данные хранятся в этом браузере</footer>
 </body>
 </html>
