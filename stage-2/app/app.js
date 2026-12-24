@@ -167,7 +167,11 @@ function card(item) {
   const source = interval ? esc(interval.source || "Введено вручную") : "Источник не найден";
   const sourceLink = interval?.sourceUrl ? '<a href="' + esc(interval.sourceUrl) + '" target="_blank" rel="noopener noreferrer">' + source + '</a>' : source;
   return '<article class="card ' + status + '"><div class="card-top"><span class="service-icon" aria-hidden="true">' + serviceIcon(item.id) +
-    '</span><h3>' + item.name + '</h3><span class="badge">' + label + '</span></div>' + content +
+    '</span><h3>' + item.name + '</h3>' +
+    (label === "Уточнить пробег"
+      ? '<button type="button" class="badge badge-action" data-action="service-mileage" data-service="' + item.id +
+        '" aria-label="Уточнить пробег: ' + esc(item.name) + '">Уточнить пробег</button>'
+      : '<span class="badge">' + label + '</span>') + '</div>' + content +
     '<p class="source">' + sourceLink + '</p>' +
     (interval?.note ? '<p class="muted small">' + esc(interval.note) + '</p>' : '') + '</article>';
 }
@@ -245,6 +249,18 @@ function openMileage() {
   showDialog('<form id="mileage-form" class="stack"><h2>Обновить пробег</h2>' +
     field("Текущий пробег, км", "mileage", saved.vehicle.mileage, "number", "", 'min="' + saved.vehicle.mileage + '" step="1"') +
     dialogActions("Сохранить") + '</form>');
+}
+function openServiceMileage(id) {
+  const item = SERVICE_ITEMS.find(entry => entry.id === id);
+  if (!item) return;
+  const history = saved.history?.[id] || {};
+  showDialog('<form id="service-mileage-form" class="stack"><h2>' + esc(item.name) + '</h2>' +
+    '<p class="muted small">Укажите показания одометра на момент последнего обслуживания.</p>' +
+    '<input type="hidden" name="service" value="' + esc(id) + '">' +
+    field("Пробег при обслуживании, км", "serviceMileage", history.type === "exact" ? history.km : "",
+      "number", "Например, 45 000", 'min="0" max="' + saved.vehicle.mileage + '" step="1"') +
+    '<label>Дата обслуживания, если известна<input type="date" name="serviceDate" max="' + today() +
+      '" value="' + esc(history.date || "") + '"></label>' + dialogActions("Сохранить") + '</form>');
 }
 function openIntervals() {
   showDialog('<form id="interval-form" class="stack"><h2>Интервалы обслуживания</h2>' +
@@ -350,6 +366,7 @@ function handleAction(e) {
   if (action === "back-vehicle") { screen = saved ? "dashboard" : "intro"; render(); }
   if (action === "history-back") { screen = "vehicle"; render(); }
   if (action === "mileage") openMileage();
+  if (action === "service-mileage") openServiceMileage(b.dataset.service);
   if (action === "toast-mileage") { document.querySelector(".toast")?.remove(); openMileage(); }
   if (action === "toast-close") document.querySelector(".toast")?.remove();
   if (action === "intervals") openIntervals();
@@ -419,7 +436,7 @@ document.addEventListener("change", e => {
 });
 document.addEventListener("submit", e => {
   const form = e.target;
-  if (!["vehicle-form", "history-form", "mileage-form", "interval-form"].includes(form.id)) return;
+  if (!["vehicle-form", "history-form", "mileage-form", "service-mileage-form", "interval-form"].includes(form.id)) return;
   e.preventDefault();
   const data = Object.fromEntries(new FormData(form));
   if (form.id === "vehicle-form") {
@@ -445,6 +462,15 @@ document.addEventListener("submit", e => {
   }
   if (form.id === "mileage-form") {
     saved.vehicle.mileage = Number(data.mileage); saved.updatedAt = Date.now(); saved.lastPrompt = 0;
+    persist(); closeDialog(); render();
+  }
+  if (form.id === "service-mileage-form") {
+    if (!SERVICE_ITEMS.some(item => item.id === data.service)) return;
+    saved.history = saved.history || {};
+    saved.history[data.service] = {
+      type: "exact", km: Number(data.serviceMileage), dateUnknown: !data.serviceDate
+    };
+    if (data.serviceDate) saved.history[data.service].date = data.serviceDate;
     persist(); closeDialog(); render();
   }
   if (form.id === "interval-form") {

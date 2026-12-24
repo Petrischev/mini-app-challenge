@@ -128,6 +128,11 @@ button.nav-button:hover { background: var(--surface); color: var(--text); }
 .service-icon { color: var(--muted); display: grid; place-items: center; width: 25px; height: 25px; flex: 0 0 25px; }
 .service-icon svg { width: 24px; height: 24px; }
 .badge { color: var(--status); font-size: 13px; font-weight: 650; margin-left: auto; }
+button.badge-action {
+  min-height: 44px; padding: 8px 12px; color: var(--due);
+  border: 1px solid var(--warn-line); background: var(--warn-bg);
+  border-radius: 8px; text-decoration: underline; text-underline-offset: 3px;
+}
 .numbers { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
 .numbers strong { font-size: 23px; letter-spacing: -.035em; font-weight: 680; }
 .track { height: 7px; background: var(--surface-raised); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
