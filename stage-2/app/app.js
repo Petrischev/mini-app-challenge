@@ -51,6 +51,7 @@ function renderVehicle() {
     field("Двигатель", "engine", v.engine, "text", "Объём и тип") +
     field("Коробка передач", "gearbox", v.gearbox, "text", "Например, CVT") +
     field("Рынок выпуска", "market", v.market, "text", "Страна или регион") +
+    '<label>Код кузова<input name="chassis" value="' + esc(v.chassis || "") + '" placeholder="Например, FK7"></label>' +
     field("Пробег, км", "mileage", v.mileage ?? "", "number", "Текущий пробег", 'min="0" step="1"') +
     '<label>Состояние при покупке<select name="condition"><option value="used" ' + (v.condition !== "new" ? "selected" : "") + '>С пробегом</option><option value="new" ' + (v.condition === "new" ? "selected" : "") + '>Новый</option></select></label>' +
     '</div><div class="actions"><button class="primary" type="submit">Далее</button>' +
@@ -63,14 +64,28 @@ function field(label, name, value, type, placeholder, extra = "") {
 function renderHistory() {
   const history = draft.history || {};
   root.innerHTML = '<section class="panel narrow stack"><div class="eyebrow">Обслуживание · 2 / 2</div><h2>История замен</h2>' +
-    '<p class="muted">Укажите последний известный пробег обслуживания. Если не помните, оставьте «Не знаю».</p>' +
+    '<p class="muted">Укажите пробег и дату последнего обслуживания. Если дата неизвестна, отметьте «Не знаю». Если не знаете ничего, нажмите «Не известно».</p>' +
     '<form id="history-form" class="stack">' + SERVICE_ITEMS.map(item => {
-      const h = history[item.id] || { type: "unknown" };
-      return '<div class="history-row"><strong>' + item.name + '</strong><label>Когда обслуживали<select name="type-' + item.id + '" data-history="' + item.id + '">' +
-        [["unknown", "Не знаю"], ["exact", "На точном пробеге"], ["recent", "Менее 10 тыс. км назад"], ["never", "Не менялось"]]
-          .map(([value, name]) => '<option value="' + value + '" ' + (h.type === value ? "selected" : "") + '>' + name + '</option>').join("") +
-        '</select></label><label>Пробег замены<input name="km-' + item.id + '" type="number" min="0" max="' + draft.vehicle.mileage +
-        '" step="1" value="' + esc(h.km ?? "") + '" ' + (h.type === "exact" ? "required" : "disabled") + '></label></div>';
+      const h = history[item.id] || {};
+      const mode = h.type || "exact";
+      const disabled = mode !== "exact";
+      const dateUnknown = h.dateUnknown ?? (Boolean(h.type) && !h.date);
+      return '<fieldset class="history-row ' + (mode === "unknown" ? "completed" : "") + '" data-row="' + item.id + '"><legend>' + item.name + '</legend>' +
+        '<input type="hidden" name="type-' + item.id + '" value="' + mode + '">' +
+        '<label>Пробег, км<input name="km-' + item.id + '" type="number" min="0" max="' + draft.vehicle.mileage +
+        '" step="1" value="' + esc(h.km ?? "") + '" ' + (disabled ? "disabled" : "required") + '></label>' +
+        '<div class="date-entry"><label>Дата обслуживания<input name="date-' + item.id + '" type="date" max="' + today() +
+        '" value="' + esc(h.date || "") + '" ' + (disabled || dateUnknown ? "disabled" : "required") + '></label>' +
+        '<div class="radio-options"><label><input type="radio" name="date-mode-' + item.id + '" value="known" ' +
+        (!dateUnknown ? "checked" : "") + (disabled ? " disabled" : "") + '> Указать дату</label>' +
+        '<label><input type="radio" name="date-mode-' + item.id + '" value="unknown" ' +
+        (dateUnknown ? "checked" : "") + (disabled ? " disabled" : "") + '> Не знаю</label></div></div>' +
+        '<button type="button" class="secondary" data-unknown="' + item.id + '" aria-pressed="' + (mode === "unknown") + '">' +
+        (mode === "unknown" ? "Заполнить запись" : "Не известно") + '</button>' +
+        '<details class="history-alternatives"><summary>Другие варианты</summary><label>Статус обслуживания<select data-mode="' + item.id + '">' +
+        [["exact", "Указать пробег"], ["recent", "Менялось менее 10 тыс. км назад"], ["never", "Не менялось"]]
+          .map(([value, name]) => '<option value="' + value + '" ' + (mode === value ? "selected" : "") + '>' + name + '</option>').join("") +
+        '</select></label></details></fieldset>';
     }).join("") + '<div class="actions"><button class="primary" type="submit">Показать сводку</button>' +
     button("Назад", "history-back") + '</div></form></section>';
 }
@@ -86,7 +101,21 @@ function makeDemo() {
 }
 function intervalFor(item) {
   if (saved.demo) return { interval: item.demoInterval, source: "Демонстрационные данные" };
-  return saved.intervals?.[item.id] || null;
+  const manual = saved.intervals?.[item.id];
+  if (manual) return manual;
+  const profile = VEHICLE_PROFILES.find(p => p.matches(saved.vehicle));
+  return profile?.intervals[item.id] || null;
+}
+function today() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function addMonths(date, months) {
+  const [year, month, day] = date.split("-").map(Number);
+  const end = new Date(year, month - 1 + months, 1);
+  const lastDay = new Date(end.getFullYear(), end.getMonth() + 1, 0).getDate();
+  end.setDate(Math.min(day, lastDay));
+  return end;
 }
 function card(item) {
   const interval = intervalFor(item);
@@ -95,28 +124,48 @@ function card(item) {
   const elapsed = last === null ? null : Math.max(0, saved.vehicle.mileage - last);
   let status = "unknown", label = "Требует проверки", content = "";
   if (interval && elapsed !== null) {
-    const ratio = elapsed / interval.interval;
-    status = ratio >= 1 ? "late" : ratio >= .85 ? "due" : "good";
-    label = ratio > 1 ? "Просрочено" : ratio >= .85 ? "Скоро срок" : "До срока";
-    const percent = Math.min(100, Math.round(ratio * 100));
+    const distanceRatio = elapsed / interval.interval;
+    const deadline = interval.months && h.date ? addMonths(h.date, interval.months) : null;
+    const start = h.date ? new Date(h.date + "T00:00:00") : null;
+    const timeRatio = deadline && start ? (Date.now() - start.getTime()) / (deadline.getTime() - start.getTime()) : 0;
+    const ratio = Math.max(distanceRatio, timeRatio);
+    const timeUnknown = interval.months && !deadline;
+    status = ratio >= 1 ? "late" : timeUnknown || ratio >= .85 ? "due" : "good";
+    label = ratio > 1 ? "Просрочено" : ratio >= 1 ? "Срок наступил" : timeUnknown ? "Уточнить дату" : ratio >= .85 ? "Скоро срок" : "До срока";
+    const distancePercent = Math.round(distanceRatio * 100);
+    const percent = Math.min(100, distancePercent);
     const left = interval.interval - elapsed;
     content = '<div class="numbers"><strong>' + km(elapsed) + ' <span class="muted small">/ ' + km(interval.interval) + ' км</span></strong><span class="muted small">' +
-      Math.round(ratio * 100) + '%</span></div><div class="track" role="progressbar" aria-label="Пройдено с обслуживания" aria-valuenow="' +
+      distancePercent + '%</span></div><div class="track" role="progressbar" aria-label="Пройдено с обслуживания" aria-valuenow="' +
       percent + '" aria-valuemin="0" aria-valuemax="100"><div class="fill" style="width:' + percent + '%"></div></div>' +
       '<p class="muted small">' + (left < 0 ? 'Сверх интервала ' + km(-left) + ' км' : left === 0 ? 'Интервал достигнут' : 'Осталось ' + km(left) + ' км') + '</p>';
   } else {
+    if (interval?.months && !h.date) {
+      status = "due";
+      label = "Уточнить историю";
+    }
     content = '<p class="muted small">' + (!interval ? 'Интервал пока не указан.' : 'Для расчёта нужен точный пробег последнего обслуживания.') + '</p>';
   }
+  if (interval?.months) {
+    const deadline = h.date ? addMonths(h.date, interval.months) : null;
+    content += '<p class="muted small">' + (deadline
+      ? 'Срок по времени до ' + deadline.toLocaleDateString("ru-RU") + ' или до достижения пробега, что раньше.'
+      : 'Интервал по времени — ' + interval.months + ' мес. Уточните дату обслуживания. Если это невозможно, проверьте необходимость обслуживания или замены.') + '</p>';
+  }
   const source = interval ? esc(interval.source || "Введено вручную") : "Источник не найден";
+  const sourceLink = interval?.sourceUrl ? '<a href="' + esc(interval.sourceUrl) + '" target="_blank" rel="noopener noreferrer">' + source + '</a>' : source;
+  const sourceStatus = interval?.kind === "recommendation" ? " · рекомендация" : " · требует проверки";
   return '<article class="card ' + status + '"><div class="card-top"><span class="service-icon" aria-hidden="true">' + item.icon +
     '</span><h3>' + item.name + '</h3></div><span class="badge">' + label + '</span>' + content +
-    '<p class="source">' + source + (saved.demo ? ' · не регламент' : ' · требует проверки') + '</p></article>';
+    '<p class="source">' + sourceLink + (saved.demo ? ' · не регламент' : sourceStatus) + '</p>' +
+    (interval?.note ? '<p class="muted small">' + esc(interval.note) + '</p>' : '') + '</article>';
 }
 function renderDashboard() {
   const v = saved.vehicle;
   const now = Date.now();
   const overdue = now - saved.updatedAt >= WEEK;
   const promptDue = overdue && (!saved.lastPrompt || now - saved.lastPrompt >= HALF_DAY);
+  const missingDates = SERVICE_ITEMS.filter(item => intervalFor(item)?.months && !saved.history?.[item.id]?.date);
   if (promptDue) {
     saved.lastPrompt = now; persist();
   }
@@ -124,6 +173,9 @@ function renderDashboard() {
     (saved.demo ? '<div class="notice warn">Демо-режим. Интервалы и изображение условные и не подходят для обслуживания реального автомобиля.</div>' : '') +
     (overdue ? '<div class="notice warn">Пора обновить пробег. ' + button("Обновить", "mileage", "quiet") +
       '<p class="small">Напоминание повторяется дважды в день при открытом приложении.</p></div>' : '') +
+    (missingDates.length ? '<div class="notice warn">Уточните даты обслуживания для работ по времени. ' +
+      button("Уточнить историю", "edit-history", "quiet") +
+      '<p class="small">Если историю восстановить нельзя, проверьте необходимость обслуживания или замены.</p></div>' : '') +
     '<section class="hero"><img class="car-art" src="car.svg" alt="Условное изображение автомобиля">' +
     '<div class="hero-info"><div><div class="eyebrow">Мой автомобиль</div><h1>' + esc(v.brand + " " + v.model) +
     '</h1><p class="muted">' + esc(v.year) + '</p></div><div><div class="muted small">Текущий пробег</div><div class="mileage">' +
@@ -134,7 +186,7 @@ function renderDashboard() {
     button("Сменить авто", "new-vehicle", "quiet") + '</div>' +
     '<div><div class="section-head"><h2>Ближайшее обслуживание</h2><span class="muted small">Пробег с последнего обслуживания</span></div>' +
     '<div class="cards">' + SERVICE_ITEMS.map(card).join("") + '</div></div>' +
-    (!saved.demo ? '<div class="notice warn">Автоподбор официальных регламентов и интернет поиск пока не подключены. Можно добавить интервалы вручную.</div>' : '') +
+    (!saved.demo && !VEHICLE_PROFILES.some(p => p.matches(v)) ? '<div class="notice warn">Для этой версии автомобиля профиль пока не найден. Можно добавить интервалы вручную.</div>' : '') +
     '</div>';
   if (promptDue) {
     showToast();
@@ -181,7 +233,7 @@ function openIntervals() {
 function openDetails() {
   const v = saved.vehicle;
   showDialog('<div class="stack"><h2>Данные автомобиля</h2><p>' + esc(v.brand + " " + v.model + " · " + v.year) +
-    '</p><p class="muted">Двигатель: ' + esc(v.engine) + '<br>Коробка: ' + esc(v.gearbox) + '<br>Рынок: ' + esc(v.market) +
+    '</p><p class="muted">Двигатель: ' + esc(v.engine) + '<br>Коробка: ' + esc(v.gearbox) + '<br>Рынок: ' + esc(v.market) + (v.chassis ? '<br>Код кузова: ' + esc(v.chassis) : '') +
     '</p>' + button("Закрыть", "close") + '</div>');
 }
 root.addEventListener("click", handleAction);
@@ -190,6 +242,12 @@ document.addEventListener("click", e => {
 });
 home.addEventListener("click", () => { screen = "dashboard"; render(); });
 function handleAction(e) {
+  const unknown = e.target.closest("[data-unknown]");
+  if (unknown) {
+    const row = unknown.closest("[data-row]");
+    setHistoryMode(row, unknown.getAttribute("aria-pressed") === "true" ? "exact" : "unknown");
+    return;
+  }
   const b = e.target.closest("[data-action]");
   if (!b) return;
   const action = b.dataset.action;
@@ -222,10 +280,31 @@ function handleAction(e) {
     draft = { vehicle: {}, history: {} }; editing = false; screen = "vehicle"; render();
   }
 }
+function setHistoryMode(row, mode) {
+  const id = row.dataset.row;
+  const form = row.closest("form");
+  const fields = form.elements;
+  fields["type-" + id].value = mode;
+  const exact = mode === "exact";
+  fields["km-" + id].disabled = !exact;
+  fields["km-" + id].required = exact;
+  const radios = row.querySelectorAll('input[type="radio"]');
+  radios.forEach(radio => { radio.disabled = !exact; });
+  const date = fields["date-" + id];
+  const known = row.querySelector('input[value="known"]').checked;
+  date.disabled = !exact || !known;
+  date.required = exact && known;
+  const button = row.querySelector("[data-unknown]");
+  row.querySelector("[data-mode]").value = mode === "unknown" ? "exact" : mode;
+  button.setAttribute("aria-pressed", String(mode === "unknown"));
+  button.textContent = mode === "unknown" ? "Заполнить запись" : "Не известно";
+  row.classList.toggle("completed", mode === "unknown");
+}
 document.addEventListener("change", e => {
-  if (!e.target.dataset.history) return;
-  const input = e.target.form.elements["km-" + e.target.dataset.history];
-  input.disabled = e.target.value !== "exact"; input.required = !input.disabled;
+  const row = e.target.closest("[data-row]");
+  if (!row) return;
+  if (e.target.dataset.mode) setHistoryMode(row, e.target.value);
+  else if (e.target.type === "radio") setHistoryMode(row, row.querySelector('input[type="hidden"]').value);
 });
 document.addEventListener("submit", e => {
   const form = e.target;
@@ -240,7 +319,10 @@ document.addEventListener("submit", e => {
     draft.history = {};
     SERVICE_ITEMS.forEach(item => {
       const type = data["type-" + item.id];
-      draft.history[item.id] = type === "exact" ? { type, km: Number(data["km-" + item.id]) } : { type };
+      draft.history[item.id] = type === "exact" ? {
+        type, km: Number(data["km-" + item.id]), dateUnknown: data["date-mode-" + item.id] === "unknown"
+      } : { type };
+      if (type === "exact" && data["date-" + item.id]) draft.history[item.id].date = data["date-" + item.id];
     });
     saved = {
       vehicle: draft.vehicle, history: draft.history, demo: editing ? !!saved.demo : false,
