@@ -4,17 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <base href="./stage-2/app/">
+  <meta name="description" content="История обслуживания автомобиля, текущий пробег и ближайшие работы по регламенту.">
   <title>Обслуживание авто</title>
-  <link rel="stylesheet" href="styles.css?v=9">
+  <link rel="stylesheet" href="styles.css?v=12">
   <script defer src="data.js?v=9"></script>
-  <script defer src="app.js?v=9"></script>
+  <script defer src="app.js?v=13"></script>
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="brand-icon" aria-hidden="true">◈</span> Обслуживание авто</div>
+    <div class="brand"><span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M5 22 13 8h6l8 14M10 22l6-10 6 10M13 22h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Автосервис</span></div>
     <button id="home-button" class="quiet" hidden>Главная</button>
   </header>
   <main id="app" class="shell" aria-live="polite"></main>
-  <footer class="footer">Черновой каркас · данные хранятся в этом браузере</footer>
+  <footer class="footer">Данные хранятся в этом браузере</footer>
 </body>
 </html>

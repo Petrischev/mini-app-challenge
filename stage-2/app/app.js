@@ -34,7 +34,7 @@ function render() {
 }
 function renderIntro() {
   const s = slides[slide];
-  root.innerHTML = '<section class="panel intro narrow stack"><div class="eyebrow">Знакомство · ' + (slide + 1) + ' / 3</div>' +
+  root.innerHTML = '<section class="panel intro narrow stack"><div class="eyebrow">Знакомство, ' + (slide + 1) + ' из 3</div>' +
     '<h1>' + s[0] + '</h1><p class="muted">' + s[1] + '</p><div class="dots">' +
     slides.map((_, i) => '<span class="' + (i === slide ? "active" : "") + '"></span>').join("") +
     '</div><div class="actions">' + (slide ? button("Назад", "prev") : "") +
@@ -100,11 +100,9 @@ function makeDemo() {
   persist(); screen = "dashboard"; render();
 }
 function intervalFor(item) {
-  if (saved.demo) return { interval: item.demoInterval, source: "Демонстрационные данные" };
   const manual = saved.intervals?.[item.id];
   if (manual) return manual;
-  const profile = VEHICLE_PROFILES.find(p => p.matches(saved.vehicle));
-  return profile?.intervals[item.id] || null;
+  return { interval: 10000, source: "Условный интервал" };
 }
 function today() {
   const d = new Date();
@@ -116,6 +114,19 @@ function addMonths(date, months) {
   const lastDay = new Date(end.getFullYear(), end.getMonth() + 1, 0).getDate();
   end.setDate(Math.min(day, lastDay));
   return end;
+}
+const servicePaths = {
+  engine: '<path d="M4 13h3l3-5h7l3 5h4v8h-4l-3 3h-7l-3-3H4zM12 5h6M15 5v3"/>',
+  air: '<path d="M4 8h13a3 3 0 1 0-3-3M4 14h17a3 3 0 1 1-3 3M4 20h8"/>',
+  cabin: '<path d="M5 5h18v18H5zM9 8v12M14 8v12M19 8v12"/>',
+  gearbox: '<path d="M7 5v17M20 5v9H7M14 5v17"/><circle cx="7" cy="5" r="2"/><circle cx="14" cy="5" r="2"/><circle cx="20" cy="5" r="2"/><circle cx="7" cy="23" r="2"/><circle cx="14" cy="23" r="2"/>',
+  coolant: '<path d="M14 3c-3 5-8 10-8 15a8 8 0 0 0 16 0c0-5-5-10-8-15zM9 18c0 3 2 5 5 5"/>',
+  brakefluid: '<path d="M14 4c-3 5-7 9-7 13a7 7 0 0 0 14 0c0-4-4-8-7-13zM14 12v5M14 20h.01"/>',
+  pads: '<circle cx="14" cy="14" r="9"/><circle cx="14" cy="14" r="3"/><path d="M20 6l4 4v8l-4 4"/>',
+  tires: '<circle cx="14" cy="14" r="10"/><circle cx="14" cy="14" r="5"/><path d="M9 5l2 3M17 20l2 3M5 12l4 1M20 15l3 1"/>'
+};
+function serviceIcon(id) {
+  return '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (servicePaths[id] || '') + '</svg>';
 }
 function card(item) {
   const interval = intervalFor(item);
@@ -140,11 +151,12 @@ function card(item) {
       percent + '" aria-valuemin="0" aria-valuemax="100"><div class="fill" style="width:' + percent + '%"></div></div>' +
       '<p class="muted small">' + (left < 0 ? 'Сверх интервала ' + km(-left) + ' км' : left === 0 ? 'Интервал достигнут' : 'Осталось ' + km(left) + ' км') + '</p>';
   } else {
+    status = "due";
+    label = "Уточнить пробег";
     if (interval?.months && !h.date) {
       status = "due";
-      label = "Уточнить историю";
     }
-    content = '<p class="muted small">' + (!interval ? 'Интервал пока не указан.' : 'Для расчёта нужен точный пробег последнего обслуживания.') + '</p>';
+    content = '<p class="notice warn small">Требуется уточнить пробег, либо провести замену.</p>';
   }
   if (interval?.months) {
     const deadline = h.date ? addMonths(h.date, interval.months) : null;
@@ -154,10 +166,9 @@ function card(item) {
   }
   const source = interval ? esc(interval.source || "Введено вручную") : "Источник не найден";
   const sourceLink = interval?.sourceUrl ? '<a href="' + esc(interval.sourceUrl) + '" target="_blank" rel="noopener noreferrer">' + source + '</a>' : source;
-  const sourceStatus = interval?.kind === "recommendation" ? " · рекомендация" : " · требует проверки";
-  return '<article class="card ' + status + '"><div class="card-top"><span class="service-icon" aria-hidden="true">' + item.icon +
-    '</span><h3>' + item.name + '</h3></div><span class="badge">' + label + '</span>' + content +
-    '<p class="source">' + sourceLink + (saved.demo ? ' · не регламент' : sourceStatus) + '</p>' +
+  return '<article class="card ' + status + '"><div class="card-top"><span class="service-icon" aria-hidden="true">' + serviceIcon(item.id) +
+    '</span><h3>' + item.name + '</h3><span class="badge">' + label + '</span></div>' + content +
+    '<p class="source">' + sourceLink + '</p>' +
     (interval?.note ? '<p class="muted small">' + esc(interval.note) + '</p>' : '') + '</article>';
 }
 function renderDashboard() {
@@ -166,30 +177,41 @@ function renderDashboard() {
   const overdue = now - saved.updatedAt >= WEEK;
   const promptDue = overdue && (!saved.lastPrompt || now - saved.lastPrompt >= HALF_DAY);
   const missingDates = SERVICE_ITEMS.filter(item => intervalFor(item)?.months && !saved.history?.[item.id]?.date);
+  const missingMileage = SERVICE_ITEMS.filter(item => {
+    const type = saved.history?.[item.id]?.type;
+    return !type || type === "unknown" || type === "recent";
+  });
   if (promptDue) {
     saved.lastPrompt = now; persist();
   }
-  root.innerHTML = '<div class="stack">' +
+  root.innerHTML = '<div class="dashboard">' +
     (saved.demo ? '<div class="notice warn">Демо-режим. Интервалы и изображение условные и не подходят для обслуживания реального автомобиля.</div>' : '') +
+    (missingMileage.length ? '<div class="notice warn">Требуется уточнить пробег, либо провести замену. ' +
+      button("Уточнить историю", "edit-history", "quiet") + '<p class="small">' +
+      missingMileage.map(item => esc(item.name)).join(", ") + '</p></div>' : '') +
+    '<div class="notice small">Интервалы условные. Укажите свои значения в разделе «Интервалы» или сверьтесь с сервисной книжкой.</div>' +
     (overdue ? '<div class="notice warn">Пора обновить пробег. ' + button("Обновить", "mileage", "quiet") +
       '<p class="small">Напоминание повторяется дважды в день при открытом приложении.</p></div>' : '') +
     (missingDates.length ? '<div class="notice warn">Уточните даты обслуживания для работ по времени. ' +
       button("Уточнить историю", "edit-history", "quiet") +
       '<p class="small">Если историю восстановить нельзя, проверьте необходимость обслуживания или замены.</p></div>' : '') +
-    '<section class="hero"><div class="hero-image"><img class="car-art" src="' +
-    (/^data:image\/(webp|png);base64,/.test(saved.photo || "") ? esc(saved.photo) : "car.svg") +
-    '" alt="' + (saved.photo ? "Фото автомобиля" : "Условное изображение автомобиля") + '">' +
-    button(saved.photo ? "Изменить фото" : "Добавить фото авто", "photo", "photo-button") + '</div>' +
-    '<div class="hero-info"><div><div class="eyebrow">Мой автомобиль</div><h1>' + esc(v.brand + " " + v.model) +
-    '</h1><p class="muted">' + esc(v.year) + '</p></div><div><div class="muted small">Текущий пробег</div><div class="mileage">' +
-    km(v.mileage) + ' км</div></div></div></section>' +
-    '<div class="actions">' + button("Обновить пробег", "mileage", "primary") + button("Данные авто", "details") +
-    button("История", "edit-history") + button("Интервалы", "intervals") +
-    ("Notification" in window && Notification.permission === "default" ? button("Включить уведомления", "notifications", "quiet") : "") +
-    button("Сменить авто", "new-vehicle", "quiet") + '</div>' +
-    '<div><div class="section-head"><h2>Ближайшее обслуживание</h2><span class="muted small">Пробег с последнего обслуживания</span></div>' +
-    '<div class="cards">' + SERVICE_ITEMS.map(card).join("") + '</div></div>' +
-    (!saved.demo && !VEHICLE_PROFILES.some(p => p.matches(v)) ? '<div class="notice warn">Для этой версии автомобиля профиль пока не найден. Можно добавить интервалы вручную.</div>' : '') +
+    '<section class="hero"><div class="hero-info"><div><p class="vehicle-label">Мой автомобиль</p><h1>' + esc(v.brand + " " + v.model) +
+    '</h1><p class="vehicle-year">' + esc(v.year) + ' год</p></div>' +
+    '<div class="odometer"><div class="muted small">Текущий пробег</div><div class="mileage">' +
+    km(v.mileage) + ' <span>км</span></div></div>' + button("Обновить пробег", "mileage", "primary") + '</div>' +
+    (/^data:image\/(webp|png);base64,/.test(saved.photo || "")
+      ? '<div class="hero-image has-photo"><img class="car-art" src="' + esc(saved.photo) + '" alt="Фото автомобиля">' +
+        button("Изменить фото", "photo", "photo-button") + '</div>'
+      : '<div class="hero-image empty-photo"><button type="button" class="add-photo" data-action="photo">' +
+        '<span class="add-photo-icon" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M16 7v18M7 16h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>' +
+        '<span>Добавить фото автомобиля</span></button></div>') + '</section>' +
+    '<nav class="tool-nav" aria-label="Управление автомобилем">' + button("Данные авто", "details", "nav-button") +
+    button("История", "edit-history", "nav-button") + button("Интервалы", "intervals", "nav-button") +
+    ("Notification" in window && Notification.permission === "default" ? button("Включить уведомления", "notifications", "nav-button") : "") +
+    button("Сменить авто", "new-vehicle", "nav-button") + '</nav>' +
+    '<section class="maintenance"><div class="section-head"><div><h2>Ближайшее обслуживание</h2>' +
+    '<p class="muted">Пробег с последнего обслуживания</p></div></div>' +
+    '<div class="cards">' + SERVICE_ITEMS.map(card).join("") + '</div></section>' +
     '</div>';
   if (promptDue) {
     showToast();
@@ -228,7 +250,7 @@ function openIntervals() {
   showDialog('<form id="interval-form" class="stack"><h2>Интервалы обслуживания</h2>' +
     '<p class="muted small">Укажите интервал и источник. Автоматическая проверка источника пока отсутствует.</p>' +
     SERVICE_ITEMS.map(item => {
-      const row = saved.intervals?.[item.id] || {};
+      const row = intervalFor(item);
       return '<div class="stack"><strong>' + item.name + '</strong><div class="form-grid"><label>Интервал, км<input type="number" min="1" step="1" name="interval-' + item.id +
         '" value="' + esc(row.interval ?? "") + '"></label><label>Источник<input name="source-' + item.id + '" value="' + esc(row.source ?? "") + '" placeholder="Мануал или ссылка"></label></div></div>';
     }).join("") + dialogActions("Сохранить") + '</form>');
